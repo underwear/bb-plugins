@@ -1,0 +1,33 @@
+{
+  "name": "bb-plugin-parakeet-voice",
+  "version": "0.1.0",
+  "description": "Local voice input for bb: transcribes the microphone with parakeet-mlx on the server Mac. Audio never leaves the machine.",
+  "license": "MIT",
+  "author": "Igor Filippov",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/underwear/bb-plugins.git",
+    "directory": "plugins/parakeet-voice"
+  },
+  "keywords": [
+    "bb-plugin"
+  ],
+  "type": "module",
+  "engines": {
+    "bb": ">=0.52"
+  },
+  "bb": {
+    "name": "Parakeet Voice",
+    "description": "Local voice input: transcribes the microphone with parakeet-mlx on the server Mac. Audio never leaves the machine.",
+    "branding": {
+      "icon": "Mic"
+    },
+    "server": "./server.ts",
+    "skills": []
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "^0.6.304",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
