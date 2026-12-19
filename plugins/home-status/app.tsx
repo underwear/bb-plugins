@@ -366,7 +366,7 @@ export default definePluginApp((app) => {
   app.slots.navPanel({
     id: "home",
     title: "Дом",
-    icon: "Home",
+    icon: "home-status/server",
     path: "home",
     component: HomePage,
     headerContent: CheckNowButton,
