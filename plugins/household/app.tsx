@@ -366,35 +366,20 @@ function ProblemsList({ problems }: { problems: Problem[] }) {
   );
 }
 
+/** One line on top: is the daemon up, and which Household version. Bots speak for themselves below. */
 function Summary({ overview }: { overview: Overview }) {
-  const bots = overview.workspaces.flatMap((w) => w.bots);
-  const running = bots.filter((b) => botHealth(b.state) === "ok").length;
-  const off = bots.filter((b) => botHealth(b.state) === "off").length;
-  const bad = bots.filter((b) => botHealth(b.state) === "bad");
   const daemonOk = overview.daemon === "running";
-  const health = !daemonOk || bad.length > 0 ? "bad" : "ok";
   return (
     <div
       className={cn(
         "flex items-center gap-3 rounded-lg border px-4 py-3",
-        health === "bad" ? "border-red-500/50" : "border-border",
+        daemonOk ? "border-border" : "border-red-500/50",
       )}
     >
-      <Dot health={health} className="size-2.5" />
-      <div className="min-w-0 flex-1 text-sm">
-        <span className="font-medium">
-          {daemonOk
-            ? bad.length > 0
-              ? `Не работают: ${bad.map((b) => b.title || b.name).join(", ")}`
-              : "Демон работает"
-            : `Демон: ${overview.daemon ?? "нет ответа"}`}
-        </span>
-        <span className="text-muted-foreground">
-          {" "}
-          · ботов работает {running} из {bots.length}
-          {off > 0 ? `, выключено ${off}` : ""}
-        </span>
-      </div>
+      <Dot health={daemonOk ? "ok" : "bad"} className="size-2.5" />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        {daemonOk ? "Демон работает" : `Демон: ${overview.daemon ?? "нет ответа"}`}
+      </span>
       {overview.version ? (
         <span className="shrink-0 text-xs text-muted-foreground">{overview.version.replace(/^household\s+/i, "v")}</span>
       ) : null}
