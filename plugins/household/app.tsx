@@ -138,9 +138,9 @@ function ConfirmButton({
   }, []);
   return (
     <Button
-      variant={armed ? (destructive ? "destructive" : "default") : "ghost"}
+      variant={armed ? (destructive ? "destructive" : "default") : "outline"}
       size="sm"
-      className="h-7 px-2 text-xs"
+      className={cn("h-7 px-2.5 text-xs", destructive && !armed && "text-red-600 hover:text-red-600 dark:text-red-400")}
       disabled={busy}
       onClick={() => {
         if (armed) {
@@ -213,18 +213,18 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
       {bot.now ? (
         <div className="break-words text-xs tabular-nums text-muted-foreground sm:truncate">{formatNow(bot.now)}</div>
       ) : null}
-      <div className="-ml-2 mt-1 flex flex-wrap items-center gap-0.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {busy ? (
-          <span className="px-2 text-xs text-muted-foreground">
+          <span className="py-1 text-xs text-muted-foreground">
             {busy === "restart" ? "перезапуск…" : busy === "enable" ? "включаю…" : "выключаю…"}
           </span>
         ) : (
           <>
             {hasScreen ? (
               <Button
-                variant={view?.kind === "screen" ? "secondary" : "ghost"}
+                variant={view?.kind === "screen" ? "secondary" : "outline"}
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="h-7 px-2.5 text-xs"
                 onClick={() => show("screen")}
                 disabled={health !== "ok"}
               >
@@ -232,9 +232,9 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
               </Button>
             ) : null}
             <Button
-              variant={view?.kind === "logs" ? "secondary" : "ghost"}
+              variant={view?.kind === "logs" ? "secondary" : "outline"}
               size="sm"
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2.5 text-xs"
               onClick={() => show("logs")}
             >
               Логи
