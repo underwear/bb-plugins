@@ -25,7 +25,7 @@
     "name": "Home Status",
     "description": "A Home page in bb: launchd services, HTTP endpoints, commands and free disk space on the server machine, checked every minute.",
     "branding": {
-      "icon": "House"
+      "icon": "Home"
     },
     "server": "./server.ts",
     "app": "./app.tsx",

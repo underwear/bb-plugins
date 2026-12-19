@@ -257,6 +257,18 @@ describe("evaluateCommand", () => {
     assert.equal(evaluateCommand(json, out({ stdout: "nope" }), 1000).detail, "вывод не JSON");
   });
 
+  it("detailMatch picks a line and logfmt msg is unwrapped", () => {
+    const stderr = [
+      'time="2026-01-01T10:00:00Z" level=info msg="vm is running using the default driver"',
+      'time="2026-01-01T10:00:00Z" level=info msg="socket: unix:///tmp/x.sock"',
+    ].join("\n");
+    assert.equal(evaluateCommand(check, out({ stderr }), 1000).detail, "socket: unix:///tmp/x.sock");
+    const picked = evaluateCommand({ ...check, detailMatch: "is running" }, out({ stderr }), 1000);
+    assert.deepEqual(picked, { status: "ok", detail: "vm is running using the default driver" });
+    assert.equal(evaluateCommand({ ...check, detailMatch: "nomatch" }, out({ stdout: "a\nb" }), 1000).detail, "b");
+    assert.ok("error" in parseChecksConfig('[{"type":"command","name":"x","argv":["a"],"detailMatch":"("}]'));
+  });
+
   it("getPath and lastLine helpers", () => {
     assert.equal(getPath({ a: [{ b: 1 }] }, "a.0.b"), 1);
     assert.equal(getPath({ a: null }, "a.b"), undefined);

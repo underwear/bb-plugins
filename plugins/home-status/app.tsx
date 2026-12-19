@@ -201,7 +201,7 @@ function CheckNowButton() {
   };
   return (
     <Button variant="outline" size="sm" onClick={run} disabled={pending}>
-      <Icon name="RefreshCw" className={cn("size-3.5", pending && "animate-spin")} />
+      <Icon name="ArrowReloadHorizontal" className={cn("size-3.5", pending && "animate-spin")} />
       Проверить сейчас
     </Button>
   );
@@ -222,7 +222,7 @@ export default definePluginApp((app) => {
   app.slots.navPanel({
     id: "home",
     title: "Дом",
-    icon: "House",
+    icon: "Home",
     path: "home",
     component: HomePage,
     headerContent: CheckNowButton,

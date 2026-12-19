@@ -54,6 +54,19 @@ const commandCheck = z
     timeoutMs,
     /** Program and arguments; run without a shell. */
     argv: z.array(z.string()).min(1),
+    /** Show the first output line matching this regex instead of the last line. */
+    detailMatch: z
+      .string()
+      .max(500)
+      .refine((value) => {
+        try {
+          new RegExp(value);
+          return true;
+        } catch {
+          return false;
+        }
+      }, "detailMatch must be a valid regular expression")
+      .optional(),
     /** Parse stdout as JSON and require the value at a dotted path to equal `equals`. */
     expectJson: z
       .object({
@@ -281,9 +294,28 @@ export interface CommandOutcome {
   spawnError?: string;
 }
 
+function outputLines(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+/** `time=… level=info msg="vm is running"` → `vm is running`; other lines as they are. */
+export function readableLine(line: string): string {
+  const msg = /(?:^|\s)msg="((?:[^"\\]|\\.)*)"/.exec(line);
+  return truncate(msg ? msg[1]!.replace(/\\"/g, '"') : line, 200);
+}
+
 export function lastLine(text: string): string {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  return truncate(lines.at(-1) ?? "", 200);
+  return readableLine(outputLines(text).at(-1) ?? "");
+}
+
+/** The line to show for a command: the first one matching `pattern`, else the last one. */
+export function pickLine(stdout: string, stderr: string, pattern?: string): string {
+  if (pattern !== undefined) {
+    const regex = new RegExp(pattern);
+    const match = [...outputLines(stdout), ...outputLines(stderr)].find((line) => regex.test(line));
+    if (match !== undefined) return readableLine(match);
+  }
+  return lastLine(stdout) || lastLine(stderr);
 }
 
 /** Read `a.b.0.c` out of parsed JSON. */
@@ -299,7 +331,7 @@ export function getPath(value: unknown, path: string): unknown {
 export function evaluateCommand(check: CommandCheck, outcome: CommandOutcome, timeout: number): Verdict {
   if (outcome.spawnError) return { status: "fail", detail: outcome.spawnError };
   if (outcome.timedOut) return { status: "fail", detail: `таймаут ${formatSeconds(timeout / 1000)}` };
-  const tail = lastLine(outcome.stdout) || lastLine(outcome.stderr);
+  const tail = pickLine(outcome.stdout, outcome.stderr, check.detailMatch);
   if (outcome.exitCode !== 0) {
     const code = outcome.exitCode === null ? `signal ${outcome.signal ?? "?"}` : `exit ${outcome.exitCode}`;
     return { status: "fail", detail: tail ? `${code}: ${tail}` : code };
