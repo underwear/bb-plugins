@@ -146,6 +146,8 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
   const [view, setView] = useState<{ kind: View; text: string | null } | null>(null);
   const health = botHealth(bot.state);
   const label = `${bot.title || bot.name}`;
+  // Only terminal (tmux) harnesses have a screen; app-server ones answer "no terminal screen".
+  const hasScreen = /tmux/.test(bot.harness);
 
   const act = (action: "restart" | "enable" | "disable", now = false) => {
     setBusy(action);
@@ -197,15 +199,17 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
             </span>
           ) : (
             <>
-              <Button
-                variant={view?.kind === "screen" ? "secondary" : "ghost"}
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => show("screen")}
-                disabled={health !== "ok"}
-              >
-                Экран
-              </Button>
+              {hasScreen ? (
+                <Button
+                  variant={view?.kind === "screen" ? "secondary" : "ghost"}
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => show("screen")}
+                  disabled={health !== "ok"}
+                >
+                  Экран
+                </Button>
+              ) : null}
               <Button
                 variant={view?.kind === "logs" ? "secondary" : "ghost"}
                 size="sm"
@@ -242,7 +246,7 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-[11px] leading-4">
             {view.text ?? "Загружаю…"}
           </pre>
-          {view.kind === "screen" && health === "ok" ? (
+          {health === "ok" ? (
             <div className="mt-1 text-right">
               <ConfirmButton
                 label="Перезапустить сразу (--now)"

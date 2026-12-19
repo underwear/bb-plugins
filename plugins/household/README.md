@@ -9,10 +9,10 @@ and the few buttons you need when a bot gets stuck.
 - One card per workspace: its bots with their state, model and CPU/RAM right
   now; channels and allowlist size; drafts waiting for review; lines the panel
   does not recognise (such as temporary access) are shown as they are.
-- Per bot: **Экран** (its terminal screen now), **Логи** (last 80 lines),
-  **Перезапуск**, **Выкл** / **Вкл**. Restart and disable ask the bot to save its
-  work first; the screen view also has a restart with `--now` for a bot that
-  hangs. Every action asks for a second click to confirm.
+- Per bot: **Логи** (last 80 lines), **Экран** (its terminal screen now, for
+  tmux harnesses), **Перезапуск**, **Выкл** / **Вкл**. Restart and disable ask
+  the bot to save its work first; an open log or screen view also has a restart
+  with `--now` for a bot that hangs. Every action asks for a second click to confirm.
 - The latest problems from Household's log.
 - A badge on the sidebar item when a bot is down or Household does not answer.
 
