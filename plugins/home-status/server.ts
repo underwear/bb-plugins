@@ -102,6 +102,12 @@ export default async function plugin(bb: BbPluginApi) {
     return inflight;
   }
 
+  /** A run that starts after this call: waits out one already in flight (it may predate a settings change). */
+  async function runFresh(): Promise<void> {
+    if (inflight) await inflight;
+    await runAll();
+  }
+
   bb.rpc.register(rpcContract, {
     async snapshot({ maxAgeSec }) {
       const age = checkedAt === null ? Infinity : (Date.now() - checkedAt) / 1000;
@@ -109,7 +115,7 @@ export default async function plugin(bb: BbPluginApi) {
       return snapshot();
     },
     async runNow() {
-      await runAll();
+      await runFresh();
       return snapshot();
     },
   });
@@ -144,7 +150,8 @@ export default async function plugin(bb: BbPluginApi) {
       const json = argv.includes("--json");
       const rest = argv.filter((arg) => arg !== "--json" && arg !== "--now" && arg !== "show");
       if (rest.length > 0) return { exitCode: 1, stderr: "Usage: bb home-status [show] [--now] [--json]" };
-      if (argv.includes("--now") || checkedAt === null || Date.now() - checkedAt > 60_000) await runAll();
+      if (argv.includes("--now")) await runFresh();
+      else if (checkedAt === null || Date.now() - checkedAt > 60_000) await runAll();
       const current = snapshot();
       if (json) return { exitCode: 0, stdout: JSON.stringify(current) };
       if (current.configError) return { exitCode: 1, stderr: `Config error: ${current.configError}` };
