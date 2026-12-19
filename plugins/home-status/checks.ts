@@ -124,9 +124,20 @@ export function parseChecksConfig(text: string): { checks: Check[] } | { error: 
 
 export type Status = "ok" | "warn" | "fail";
 
+export interface DiskUsage {
+  freeBytes: number;
+  totalBytes: number;
+  warnBelowGB: number;
+  critBelowGB: number;
+}
+
 export interface Verdict {
   status: Status;
+  /** One or two words for the dashboard tile: "работает", "200 · 24 мс". */
+  short: string;
+  /** Full technical reason, shown on hover and in the CLI. */
   detail: string;
+  disk?: DiskUsage;
 }
 
 export interface CheckResult extends Verdict {
@@ -219,35 +230,43 @@ export function evaluateLaunchd(info: LaunchdInfo, history: RunsHistory | undefi
   const running = info.state === "running";
   parts.push(`state = ${info.state ?? "?"}`);
   if (running && info.pid !== undefined) parts.push(`pid ${info.pid}`);
-
-  const exitPart = () => {
-    if (info.lastExitCode === undefined) return;
-    if (info.lastExitCode === "never") return;
-    parts.push(`last exit ${info.lastExitText ?? info.lastExitCode}`);
+  const exitCode = typeof info.lastExitCode === "number" ? info.lastExitCode : undefined;
+  const failure = () => {
+    if (exitCode !== undefined) parts.push(`last exit ${info.lastExitText ?? exitCode}`);
+    if (info.lastSignal) parts.push(info.lastSignal);
+    return exitCode !== undefined ? `exit ${exitCode}` : info.lastSignal ?? "";
   };
+  const ranAgo = history?.changed ? formatAgo(now - history.since) : undefined;
 
   let status: Status;
+  let short: string;
   if (running) {
     status = "ok";
+    short = "работает";
   } else if (info.keepAlive) {
     // A KeepAlive service is supposed to be up all the time.
     status = "fail";
-    exitPart();
-    if (info.lastSignal) parts.push(info.lastSignal);
-  } else if (info.lastExitCode === 0) {
+    const why = failure();
+    short = why ? `остановлен · ${why}` : "остановлен";
+  } else if (exitCode === 0) {
     status = "ok";
     parts.push("last exit 0");
-  } else if (info.lastExitCode === "never" || info.lastExitCode === undefined) {
+    short = ranAgo
+      ? `запуск ${ranAgo}`
+      : info.runIntervalSec !== undefined
+        ? `ок · раз в ${formatSeconds(info.runIntervalSec)}`
+        : "ок";
+  } else if (exitCode === undefined) {
     status = "warn";
     parts.push("ещё не запускался");
+    short = "не запускался";
   } else {
     status = "fail";
-    exitPart();
-    if (info.lastSignal) parts.push(info.lastSignal);
+    short = `ошибка · ${failure()}`;
   }
 
   if (info.runIntervalSec !== undefined) parts.push(`раз в ${formatSeconds(info.runIntervalSec)}`);
-  if (history?.changed) parts.push(`последний запуск ${formatAgo(now - history.since)}`);
+  if (ranAgo) parts.push(`последний запуск ${ranAgo}`);
   else if (info.runs !== undefined && !running) parts.push(`runs ${info.runs}`);
 
   // A timer that stopped firing: no new run for 3 intervals while we watched.
@@ -255,10 +274,12 @@ export function evaluateLaunchd(info: LaunchdInfo, history: RunsHistory | undefi
     const silentMs = now - history.since;
     if (silentMs > (info.runIntervalSec * 3 + 60) * 1000) {
       status = "warn";
-      parts.push(`не запускался ${formatAgo(silentMs).replace(/ назад$/, "")}`);
+      const silent = formatAgo(silentMs).replace(/ назад$/, "");
+      parts.push(`не запускался ${silent}`);
+      short = `нет запусков ${silent}`;
     }
   }
-  return { status, detail: parts.join(", ") };
+  return { status, short, detail: parts.join(", ") };
 }
 
 // ---------------------------------------------------------------------------
@@ -269,17 +290,25 @@ export function expectedStatuses(check: HttpCheck): number[] {
   return Array.isArray(check.expectStatus) ? check.expectStatus : [check.expectStatus];
 }
 
-export function evaluateHttp(check: HttpCheck, outcome: { statusCode: number; ms: number } | { error: string }): Verdict {
-  if ("error" in outcome) return { status: "fail", detail: outcome.error };
+export type HttpOutcome = { statusCode: number; ms: number } | { error: string; short: string };
+
+export function evaluateHttp(check: HttpCheck, outcome: HttpOutcome): Verdict {
+  if ("error" in outcome) return { status: "fail", short: outcome.short, detail: outcome.error };
   const expected = expectedStatuses(check);
-  const time = `HTTP ${outcome.statusCode} за ${Math.round(outcome.ms)} мс`;
+  const ms = Math.round(outcome.ms);
+  const time = `HTTP ${outcome.statusCode} за ${ms} мс`;
   if (!expected.includes(outcome.statusCode)) {
-    return { status: "fail", detail: `${time} (ожидали ${expected.join("/")})` };
+    return {
+      status: "fail",
+      short: `${outcome.statusCode} вместо ${expected.join("/")}`,
+      detail: `${time} (ожидали ${expected.join("/")})`,
+    };
   }
+  const short = `${outcome.statusCode} · ${ms} мс`;
   if (check.slowMs !== undefined && outcome.ms > check.slowMs) {
-    return { status: "warn", detail: `${time} (медленнее ${check.slowMs} мс)` };
+    return { status: "warn", short: `медленно · ${ms} мс`, detail: `${time} (медленнее ${check.slowMs} мс)` };
   }
-  return { status: "ok", detail: time };
+  return { status: "ok", short, detail: time };
 }
 
 // ---------------------------------------------------------------------------
@@ -329,27 +358,33 @@ export function getPath(value: unknown, path: string): unknown {
 }
 
 export function evaluateCommand(check: CommandCheck, outcome: CommandOutcome, timeout: number): Verdict {
-  if (outcome.spawnError) return { status: "fail", detail: outcome.spawnError };
-  if (outcome.timedOut) return { status: "fail", detail: `таймаут ${formatSeconds(timeout / 1000)}` };
+  if (outcome.spawnError) return { status: "fail", short: "не запускается", detail: outcome.spawnError };
+  if (outcome.timedOut) {
+    return { status: "fail", short: "таймаут", detail: `таймаут ${formatSeconds(timeout / 1000)}` };
+  }
   const tail = pickLine(outcome.stdout, outcome.stderr, check.detailMatch);
   if (outcome.exitCode !== 0) {
     const code = outcome.exitCode === null ? `signal ${outcome.signal ?? "?"}` : `exit ${outcome.exitCode}`;
-    return { status: "fail", detail: tail ? `${code}: ${tail}` : code };
+    return { status: "fail", short: `ошибка · ${code}`, detail: tail ? `${code}: ${tail}` : code };
   }
   if (check.expectJson) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(outcome.stdout);
     } catch {
-      return { status: "fail", detail: "вывод не JSON" };
+      return { status: "fail", short: "вывод не JSON", detail: "вывод не JSON" };
     }
     const actual = getPath(parsed, check.expectJson.path);
     const shown = `${check.expectJson.path} = ${actual === undefined ? "нет поля" : JSON.stringify(actual)}`;
     return actual === check.expectJson.equals
-      ? { status: "ok", detail: shown }
-      : { status: "fail", detail: `${shown} (ожидали ${JSON.stringify(check.expectJson.equals)})` };
+      ? { status: "ok", short: "ок", detail: shown }
+      : {
+          status: "fail",
+          short: truncate(shown, 40),
+          detail: `${shown} (ожидали ${JSON.stringify(check.expectJson.equals)})`,
+        };
   }
-  return { status: "ok", detail: tail || "exit 0" };
+  return { status: "ok", short: "ок", detail: tail || "exit 0" };
 }
 
 // ---------------------------------------------------------------------------
@@ -359,10 +394,12 @@ const GB = 1e9;
 
 export function evaluateDisk(check: DiskCheck, freeBytes: number, totalBytes: number): Verdict {
   const free = freeBytes / GB;
+  const disk: DiskUsage = { freeBytes, totalBytes, warnBelowGB: check.warnBelowGB, critBelowGB: check.critBelowGB };
+  const short = `${formatGB(free)} свободно`;
   const detail = `свободно ${formatGB(free)} из ${formatGB(totalBytes / GB)}`;
-  if (free < check.critBelowGB) return { status: "fail", detail: `${detail} (< ${check.critBelowGB} ГБ)` };
-  if (free < check.warnBelowGB) return { status: "warn", detail: `${detail} (< ${check.warnBelowGB} ГБ)` };
-  return { status: "ok", detail };
+  if (free < check.critBelowGB) return { status: "fail", short, detail: `${detail} (< ${check.critBelowGB} ГБ)`, disk };
+  if (free < check.warnBelowGB) return { status: "warn", short, detail: `${detail} (< ${check.warnBelowGB} ГБ)`, disk };
+  return { status: "ok", short, detail, disk };
 }
 
 // ---------------------------------------------------------------------------

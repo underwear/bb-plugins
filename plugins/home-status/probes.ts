@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { statfs } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
+import os from "node:os";
 import {
   DEFAULT_TIMEOUT_MS,
   evaluateCommand,
@@ -85,15 +86,19 @@ export async function probeLaunchd(
 ): Promise<Verdict> {
   const target = `${check.domain ?? "system"}/${check.label}`;
   const outcome = await runProcess([LAUNCHCTL, "print", target], check.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  if (outcome.spawnError) return { status: "fail", detail: outcome.spawnError };
-  if (outcome.timedOut) return { status: "fail", detail: "launchctl не ответил вовремя" };
+  if (outcome.spawnError) return { status: "fail", short: "ошибка launchctl", detail: outcome.spawnError };
+  if (outcome.timedOut) return { status: "fail", short: "таймаут", detail: "launchctl не ответил вовремя" };
   const text = `${outcome.stdout}\n${outcome.stderr}`;
   if (outcome.exitCode !== 0) {
     if (/could not find service/i.test(text)) {
       history.delete(target);
-      return { status: "fail", detail: "сервис не загружен в launchd" };
+      return { status: "fail", short: "не загружен", detail: "сервис не загружен в launchd" };
     }
-    return { status: "fail", detail: truncate(text.trim().split("\n").at(-1) ?? `exit ${outcome.exitCode}`, 200) };
+    return {
+      status: "fail",
+      short: "ошибка launchctl",
+      detail: truncate(text.trim().split("\n").at(-1) ?? `exit ${outcome.exitCode}`, 200),
+    };
   }
   const info = parseLaunchctlPrint(outcome.stdout);
   const at = now();
@@ -136,28 +141,27 @@ export function probeHttp(check: HttpCheck): Promise<Verdict> {
     );
     const timer = setTimeout(() => {
       request.destroy();
-      done({ status: "fail", detail: `нет ответа за ${Math.round(timeout / 1000)} с` });
+      done({ status: "fail", short: "нет ответа", detail: `нет ответа за ${Math.round(timeout / 1000)} с` });
     }, timeout);
     request.on("error", (error: NodeJS.ErrnoException) => {
-      done(evaluateHttp(check, { error: describeNetError(error) }));
+      done(evaluateHttp(check, describeNetError(error)));
     });
     request.end(body);
   });
 }
 
-function describeNetError(error: NodeJS.ErrnoException): string {
-  switch (error.code) {
-    case "ECONNREFUSED":
-      return "соединение отклонено (ECONNREFUSED)";
-    case "ENOTFOUND":
-      return "имя не резолвится (ENOTFOUND)";
-    case "ETIMEDOUT":
-      return "таймаут соединения (ETIMEDOUT)";
-    case "ECONNRESET":
-      return "соединение сброшено (ECONNRESET)";
-    default:
-      return truncate(error.code ? `${error.code}: ${error.message}` : error.message, 200);
-  }
+function describeNetError(error: NodeJS.ErrnoException): { error: string; short: string } {
+  const known: Record<string, [string, string]> = {
+    ECONNREFUSED: ["соединение отклонено (ECONNREFUSED)", "отказ соединения"],
+    ENOTFOUND: ["имя не резолвится (ENOTFOUND)", "DNS не резолвит"],
+    ETIMEDOUT: ["таймаут соединения (ETIMEDOUT)", "нет ответа"],
+    ECONNRESET: ["соединение сброшено (ECONNRESET)", "соединение сброшено"],
+  };
+  const hit = error.code ? known[error.code] : undefined;
+  if (hit) return { error: hit[0], short: hit[1] };
+  const detail = truncate(error.code ? `${error.code}: ${error.message}` : error.message, 200);
+  const tls = /CERT|SSL|TLS|SELF_SIGNED/i.test(error.code ?? "");
+  return { error: detail, short: tls ? "ошибка TLS" : "ошибка сети" };
 }
 
 export async function probeCommand(check: CommandCheck): Promise<Verdict> {
@@ -170,14 +174,14 @@ export async function probeDisk(check: DiskCheck): Promise<Verdict> {
     const stats = await statfs(check.path);
     return evaluateDisk(check, stats.bavail * stats.bsize, stats.blocks * stats.bsize);
   } catch (error) {
-    return { status: "fail", detail: error instanceof Error ? error.message : String(error) };
+    return { status: "fail", short: "недоступен", detail: error instanceof Error ? error.message : String(error) };
   }
 }
 
 function withDeadline(promise: Promise<Verdict>, ms: number): Promise<Verdict> {
   let timer: ReturnType<typeof setTimeout>;
   const deadline = new Promise<Verdict>((resolve) => {
-    timer = setTimeout(() => resolve({ status: "fail", detail: "проверка зависла" }), ms);
+    timer = setTimeout(() => resolve({ status: "fail", short: "зависла", detail: "проверка зависла" }), ms);
   });
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
@@ -203,17 +207,30 @@ export async function runChecks(
                 : probeDisk(check);
         verdict = await withDeadline(probe, (check.timeoutMs ?? DEFAULT_TIMEOUT_MS) + 2_000);
       } catch (error) {
-        verdict = { status: "fail", detail: error instanceof Error ? error.message : String(error) };
+        verdict = { status: "fail", short: "ошибка", detail: error instanceof Error ? error.message : String(error) };
       }
       return {
         index,
         name: check.name,
         type: check.type,
         status: verdict.status,
+        short: verdict.short,
         detail: verdict.detail,
+        ...(verdict.disk ? { disk: verdict.disk } : {}),
         checkedAt: now(),
         durationMs: Math.round(performance.now() - started),
       };
     }),
   );
+}
+
+export interface DeviceInfo {
+  uptimeSec: number;
+  /** 1, 5 and 15 minute load averages. */
+  loadavg: number[];
+  cpus: number;
+}
+
+export function deviceInfo(): DeviceInfo {
+  return { uptimeSec: Math.round(os.uptime()), loadavg: os.loadavg().map((n) => Math.round(n * 100) / 100), cpus: os.availableParallelism() };
 }

@@ -130,6 +130,7 @@ describe("evaluateLaunchd", () => {
     const verdict = evaluateLaunchd(parseLaunchctlPrint(KEEPALIVE_RUNNING), undefined, now);
     assert.equal(verdict.status, "ok");
     assert.match(verdict.detail, /^state = running, pid 2617/);
+    assert.equal(verdict.short, "работает");
   });
 
   it("KeepAlive service that is down is red with the exit reason", () => {
@@ -137,6 +138,7 @@ describe("evaluateLaunchd", () => {
     assert.equal(verdict.status, "fail");
     assert.match(verdict.detail, /last exit 78: Function not implemented/);
     assert.match(verdict.detail, /Killed: 9/);
+    assert.equal(verdict.short, "остановлен · exit 78");
   });
 
   it("idle timer with last exit 0 is green", () => {
@@ -144,6 +146,7 @@ describe("evaluateLaunchd", () => {
     assert.equal(verdict.status, "ok");
     assert.match(verdict.detail, /last exit 0/);
     assert.match(verdict.detail, /раз в 5 мин/);
+    assert.equal(verdict.short, "ок · раз в 5 мин");
   });
 
   it("idle timer with a failed last run is red", () => {
@@ -161,7 +164,9 @@ describe("evaluateLaunchd", () => {
   it("shows when a timer last ran once a new run was observed", () => {
     const info = parseLaunchctlPrint(TIMER_IDLE);
     const history = { runs: 378, since: now - 3 * 60_000, changed: true };
-    assert.match(evaluateLaunchd(info, history, now).detail, /последний запуск 3 мин назад/);
+    const verdict = evaluateLaunchd(info, history, now);
+    assert.match(verdict.detail, /последний запуск 3 мин назад/);
+    assert.equal(verdict.short, "запуск 3 мин назад");
   });
 
   it("timer that stopped firing for 3+ intervals turns yellow", () => {
@@ -170,6 +175,7 @@ describe("evaluateLaunchd", () => {
     const verdict = evaluateLaunchd(info, history, now);
     assert.equal(verdict.status, "warn");
     assert.match(verdict.detail, /не запускался 20 мин/);
+    assert.equal(verdict.short, "нет запусков 20 мин");
   });
 });
 
@@ -195,7 +201,7 @@ describe("evaluateHttp", () => {
   const check: HttpCheck = { type: "http", name: "web", url: "https://example.com/" };
 
   it("expected code is green with code and time", () => {
-    assert.deepEqual(evaluateHttp(check, { statusCode: 200, ms: 80.4 }), { status: "ok", detail: "HTTP 200 за 80 мс" });
+    assert.deepEqual(evaluateHttp(check, { statusCode: 200, ms: 80.4 }), { status: "ok", short: "200 · 80 мс", detail: "HTTP 200 за 80 мс" });
   });
 
   it("supports a set of codes, e.g. 401 meaning 'alive behind auth'", () => {
@@ -211,7 +217,7 @@ describe("evaluateHttp", () => {
   });
 
   it("network error is red", () => {
-    assert.deepEqual(evaluateHttp(check, { error: "boom" }), { status: "fail", detail: "boom" });
+    assert.deepEqual(evaluateHttp(check, { error: "boom", short: "ошибка сети" }), { status: "fail", short: "ошибка сети", detail: "boom" });
   });
 });
 
@@ -229,6 +235,7 @@ describe("evaluateCommand", () => {
   it("exit 0 is green with the last output line", () => {
     assert.deepEqual(evaluateCommand(check, out({ stdout: "starting\nvm is running\n\n" }), 1000), {
       status: "ok",
+      short: "ок",
       detail: "vm is running",
     });
   });
@@ -239,7 +246,7 @@ describe("evaluateCommand", () => {
 
   it("non-zero exit is red", () => {
     const verdict = evaluateCommand(check, out({ exitCode: 1, stderr: "not running" }), 1000);
-    assert.deepEqual(verdict, { status: "fail", detail: "exit 1: not running" });
+    assert.deepEqual(verdict, { status: "fail", short: "ошибка · exit 1", detail: "exit 1: not running" });
   });
 
   it("timeout and spawn errors are red", () => {
@@ -250,7 +257,7 @@ describe("evaluateCommand", () => {
   it("checks a JSON field", () => {
     const json: CommandCheck = { ...check, expectJson: { path: "Self.Online", equals: true } };
     const online = evaluateCommand(json, out({ stdout: JSON.stringify({ Self: { Online: true } }) }), 1000);
-    assert.deepEqual(online, { status: "ok", detail: "Self.Online = true" });
+    assert.deepEqual(online, { status: "ok", short: "ок", detail: "Self.Online = true" });
     const offline = evaluateCommand(json, out({ stdout: JSON.stringify({ Self: { Online: false } }) }), 1000);
     assert.equal(offline.status, "fail");
     assert.equal(evaluateCommand(json, out({ stdout: "{}" }), 1000).detail, "Self.Online = нет поля (ожидали true)");
@@ -264,7 +271,7 @@ describe("evaluateCommand", () => {
     ].join("\n");
     assert.equal(evaluateCommand(check, out({ stderr }), 1000).detail, "socket: unix:///tmp/x.sock");
     const picked = evaluateCommand({ ...check, detailMatch: "is running" }, out({ stderr }), 1000);
-    assert.deepEqual(picked, { status: "ok", detail: "vm is running using the default driver" });
+    assert.deepEqual(picked, { status: "ok", short: "ок", detail: "vm is running using the default driver" });
     assert.equal(evaluateCommand({ ...check, detailMatch: "nomatch" }, out({ stdout: "a\nb" }), 1000).detail, "b");
     assert.ok("error" in parseChecksConfig('[{"type":"command","name":"x","argv":["a"],"detailMatch":"("}]'));
   });
@@ -281,7 +288,11 @@ describe("evaluateDisk", () => {
   const total = 500e9;
 
   it("applies the thresholds", () => {
-    assert.deepEqual(evaluateDisk(check, 123e9, total), { status: "ok", detail: "свободно 123 ГБ из 500 ГБ" });
+    const ok = evaluateDisk(check, 123e9, total);
+    assert.equal(ok.status, "ok");
+    assert.equal(ok.short, "123 ГБ свободно");
+    assert.equal(ok.detail, "свободно 123 ГБ из 500 ГБ");
+    assert.deepEqual(ok.disk, { freeBytes: 123e9, totalBytes: total, warnBelowGB: 50, critBelowGB: 20 });
     assert.equal(evaluateDisk(check, 49e9, total).status, "warn");
     assert.equal(evaluateDisk(check, 19.5e9, total).status, "fail");
     assert.match(evaluateDisk(check, 19.5e9, total).detail, /19\.5 ГБ.*< 20 ГБ/);

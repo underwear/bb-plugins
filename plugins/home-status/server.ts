@@ -8,14 +8,18 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { parseChecksConfig, worst, type CheckResult, type RunsHistory } from "./checks.ts";
-import { runChecks } from "./probes.ts";
+import { deviceInfo, runChecks } from "./probes.ts";
 
 const resultSchema = z.object({
   index: z.number(),
   name: z.string(),
   type: z.enum(["launchd", "http", "command", "disk"]),
   status: z.enum(["ok", "warn", "fail"]),
+  short: z.string(),
   detail: z.string(),
+  disk: z
+    .object({ freeBytes: z.number(), totalBytes: z.number(), warnBelowGB: z.number(), critBelowGB: z.number() })
+    .optional(),
   checkedAt: z.number(),
   durationMs: z.number(),
 });
@@ -26,6 +30,8 @@ const snapshotSchema = z.object({
   checkedAt: z.number().nullable(),
   running: z.boolean(),
   configError: z.string().nullable(),
+  /** The bb server machine itself. */
+  device: z.object({ uptimeSec: z.number(), loadavg: z.array(z.number()), cpus: z.number() }),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
@@ -77,7 +83,7 @@ export default async function plugin(bb: BbPluginApi) {
   let inflight: Promise<void> | null = null;
   let disposed = false;
 
-  const snapshot = (): Snapshot => ({ results, checkedAt, running: inflight !== null, configError });
+  const snapshot = (): Snapshot => ({ results, checkedAt, running: inflight !== null, configError, device: deviceInfo() });
 
   function runAll(): Promise<void> {
     inflight ??= (async () => {

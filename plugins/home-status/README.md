@@ -5,8 +5,12 @@ are the services on the bb server machine alive, when did each one last run,
 how much disk is left. Open it after a power cut or an OS update to see at a
 glance what did not come back.
 
-- One row per check: 🟢/🟡/🔴, the name, a short reason (`state = running, pid 1234`,
-  `HTTP 200 за 80 мс`, `последний запуск 3 мин назад`) and the check time.
+- A status strip on top: everything fine, or the names of what is down.
+- **Службы** and **Адреса**: compact tiles with a status dot, the name and one or
+  two words (`работает`, `запуск 3 мин назад`, `остановлен · exit 78`,
+  `200 · 24 мс`); the full technical reason is in the tooltip.
+- **Устройство**: a bar per disk check (used / free, colored by thresholds),
+  uptime since the last reboot and load average.
 - A **Проверить сейчас** button in the page header; the page refreshes every
   minute while it is open, and a background loop keeps results fresh.
 - The sidebar item shows a red/yellow badge with the number of problems.
