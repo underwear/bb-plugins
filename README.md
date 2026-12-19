@@ -8,6 +8,7 @@ Small plugins for [bb](https://getbb.app).
 | [project-picker](plugins/project-picker) | Shows recent-project cards above the new-thread composer and keeps the composer locked until you pick one. |
 | [parakeet-voice](plugins/parakeet-voice) | Local voice input: transcribes the microphone with parakeet-mlx on the server Mac, audio never leaves the machine. |
 | [home-status](plugins/home-status) | A Home page in the sidebar: launchd services, HTTP endpoints, commands and free disk space on the server machine, 🟢/🟡/🔴 with the reason, checked every minute. |
+| [household](plugins/household) | A small control panel for Household: workspaces and bots with their state, recent problems; restart, disable or enable a bot. |
 
 ## Install
 
