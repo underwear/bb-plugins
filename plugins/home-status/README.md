@@ -1,0 +1,60 @@
+# home-status
+
+A [bb](https://getbb.app) plugin that adds a **Дом** (Home) page to the sidebar:
+are the services on the bb server machine alive, when did each one last run,
+how much disk is left. Open it after a power cut or an OS update to see at a
+glance what did not come back.
+
+- One row per check: 🟢/🟡/🔴, the name, a short reason (`state = running, pid 1234`,
+  `HTTP 200 за 80 мс`, `последний запуск 3 мин назад`) and the check time.
+- A **Проверить сейчас** button in the page header; the page refreshes every
+  minute while it is open, and a background loop keeps results fresh.
+- The sidebar item shows a red/yellow badge with the number of problems.
+- `bb home-status [--now] [--json]` prints the same results in a terminal.
+
+Read-only: the plugin never restarts, starts or repairs anything. It needs no
+root; checks run as the user that runs the bb server.
+
+## Check types
+
+Configure checks in **Settings → Plugins → Home Status → Checks** as a JSON
+array (or `bb plugin config home-status set checks "$(cat checks.json)"`).
+See [example-checks.json](example-checks.json). Every check has `type`,
+`name` and an optional `timeoutMs` (default 10000).
+
+| Type | Fields | Green when |
+| --- | --- | --- |
+| `launchd` | `label`, `domain` (default `system`) | `launchctl print <domain>/<label>` says `state = running`; for a job without KeepAlive (a `StartInterval` timer, an on-demand job), the last exit code is 0. A KeepAlive job that is not running is red. A timer that has not started for 3 intervals turns yellow. |
+| `http` | `url`, `method` (GET), `expectStatus` (200, or a list), `headers`, `body`, `insecure` (accept untrusted TLS), `slowMs` | The response code is one of `expectStatus`. Redirects are not followed. Slower than `slowMs` is yellow. |
+| `command` | `argv` (program + arguments, no shell), `expectJson: { path, equals }` | Exit code 0, and with `expectJson` the value at the dotted `path` of the JSON on stdout equals `equals`. The last output line is shown. |
+| `disk` | `path`, `warnBelowGB`, `critBelowGB` | Free space (GB = 10^9 bytes) is at least `warnBelowGB`; below it is yellow, below `critBelowGB` red. |
+
+Last-run times for launchd timers come from watching the job's `runs` counter
+between checks, so they appear after the first run the plugin has seen.
+
+Other setting: **Background check interval** (seconds, default 60; `0` runs
+checks only while the Home page is open or on request).
+
+## Install
+
+```sh
+bb plugin install "git:https://github.com/underwear/bb-plugins.git@^0.1.0" \
+  --subdirectory plugins/home-status --tag-prefix home-status/
+```
+
+## Files
+
+- `checks.ts` — config schema, `launchctl print` parser, status rules (pure).
+- `probes.ts` — runs the checks: `launchctl`, HTTP, commands, `statfs`.
+- `server.ts` — settings, background loop, RPC, `bb home-status` CLI.
+- `app.tsx` — the Home page, header button and sidebar badge.
+
+## Develop
+
+```sh
+npm install
+npm test          # unit tests (node --test)
+npx tsc -p .      # typecheck
+bb plugin install "$PWD"
+bb plugin reload home-status   # after edits
+```

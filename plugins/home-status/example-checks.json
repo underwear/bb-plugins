@@ -1,0 +1,23 @@
+[
+  { "type": "launchd", "name": "Web app", "label": "com.example.webapp" },
+  { "type": "launchd", "name": "Nightly backup (timer)", "label": "com.example.backup" },
+  { "type": "http", "name": "Web app via proxy", "url": "https://app.example.com/", "expectStatus": 200, "timeoutMs": 5000 },
+  {
+    "type": "http",
+    "name": "API behind auth",
+    "url": "https://api.example.com/hook",
+    "method": "POST",
+    "expectStatus": [401, 403],
+    "timeoutMs": 5000
+  },
+  { "type": "http", "name": "Local dashboard", "url": "http://127.0.0.1:19090/health", "slowMs": 1000 },
+  {
+    "type": "command",
+    "name": "VPN node online",
+    "argv": ["/usr/local/bin/vpnctl", "status", "--json"],
+    "expectJson": { "path": "Self.Online", "equals": true },
+    "timeoutMs": 5000
+  },
+  { "type": "command", "name": "Container VM", "argv": ["/usr/local/bin/vmctl", "status"], "timeoutMs": 10000 },
+  { "type": "disk", "name": "System disk", "path": "/", "warnBelowGB": 50, "critBelowGB": 20 }
+]

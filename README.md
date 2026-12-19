@@ -1,13 +1,13 @@
 # bb-plugins
 
-Small plugins for [bb](https://getbb.app) that make the thread list and the
-new-thread flow nicer to use.
+Small plugins for [bb](https://getbb.app).
 
 | Plugin | What it does |
 | --- | --- |
 | [project-label](plugins/project-label) | Shows each thread's project and last activity time under its title in the sidebar. |
 | [project-picker](plugins/project-picker) | Shows recent-project cards above the new-thread composer and keeps the composer locked until you pick one. |
 | [parakeet-voice](plugins/parakeet-voice) | Local voice input: transcribes the microphone with parakeet-mlx on the server Mac, audio never leaves the machine. |
+| [home-status](plugins/home-status) | A Home page in the sidebar: launchd services, HTTP endpoints, commands and free disk space on the server machine, 🟢/🟡/🔴 with the reason, checked every minute. |
 
 ## Install
 
