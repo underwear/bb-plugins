@@ -178,21 +178,26 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
 
   return (
     <li className="py-2">
-      <div className="flex items-center gap-2">
-        <Dot health={health} />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-sm font-medium">{label}</span>
-            <span className={cn("shrink-0 text-xs", health === "bad" ? "text-red-500" : "text-muted-foreground")}>
-              {STATE_LABEL[bot.state] ?? bot.state}
-            </span>
-          </div>
-          <div className="truncate text-xs text-muted-foreground" title={`${bot.harness} · ${bot.allocation}`}>
-            {bot.model}
-            {bot.now ? ` · ${bot.now.replace(/\s{2,}/g, " · ")}` : ""}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Dot health={health} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate text-sm font-medium">{label}</span>
+              <span className={cn("shrink-0 text-xs", health === "bad" ? "text-red-500" : "text-muted-foreground")}>
+                {STATE_LABEL[bot.state] ?? bot.state}
+              </span>
+            </div>
+            <div
+              className="break-words text-xs text-muted-foreground sm:truncate"
+              title={`${bot.harness} · ${bot.allocation}`}
+            >
+              {bot.model}
+              {bot.now ? ` · ${formatNow(bot.now)}` : ""}
+            </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex flex-wrap items-center gap-0.5 pl-2 sm:shrink-0 sm:pl-0">
           {busy ? (
             <span className="px-2 text-xs text-muted-foreground">
               {busy === "restart" ? "перезапуск…" : busy === "enable" ? "включаю…" : "выключаю…"}
@@ -263,6 +268,11 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
   );
 }
 
+/** "CPU 0.1%  RAM 0.19 GiB  disk 1.35 GiB of 3.87 GiB" → "CPU 0.1% · RAM 0.19 GiB · disk 1.35/3.87 GiB". */
+function formatNow(now: string): string {
+  return now.replace(/disk (\S+) GiB of (\S+) GiB/, "disk $1/$2 GiB").replace(/\s{2,}/g, " · ");
+}
+
 function plural(n: number, one: string, few: string, many: string): string {
   const mod10 = n % 10;
   const mod100 = n % 100;
@@ -279,11 +289,11 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
   ];
   return (
     <section
-      className={cn("rounded-lg border bg-card px-4 pb-2 pt-3", bad > 0 ? "border-red-500/50" : "border-border")}
+      className={cn("min-w-0 rounded-lg border bg-card px-4 pb-2 pt-3", bad > 0 ? "border-red-500/50" : "border-border")}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="truncate text-sm font-semibold">{workspace.name}</h2>
-        <span className="shrink-0 text-xs text-muted-foreground" title={workspace.channels.map((c) => `${c.name} (${c.kind})`).join("\n")}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 className="min-w-0 truncate text-sm font-semibold">{workspace.name}</h2>
+        <span className="text-xs text-muted-foreground" title={workspace.channels.map((c) => `${c.name} (${c.kind})`).join("\n")}>
           {meta.join(" · ")}
         </span>
       </div>
@@ -315,18 +325,26 @@ function ProblemsList({ problems }: { problems: Problem[] }) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
       {problems.map((p, i) => (
-        <li key={`${p.at}-${i}`} className="flex items-baseline gap-3 px-3 py-1.5 text-xs" title={p.text}>
-          <span className="shrink-0 tabular-nums text-muted-foreground">{p.at.slice(5, 16)}</span>
-          <span
-            className={cn(
-              "w-12 shrink-0 font-medium",
-              p.level === "ERROR" || p.level === "FATAL" ? "text-red-500" : "text-amber-600 dark:text-amber-400",
-            )}
-          >
-            {p.level}
-          </span>
-          <span className="w-36 shrink-0 truncate text-muted-foreground">{p.subject === "-" ? p.kind : p.subject}</span>
-          <span className="min-w-0 flex-1 truncate">{p.text}</span>
+        <li
+          key={`${p.at}-${i}`}
+          className="flex flex-col gap-0.5 px-3 py-1.5 text-xs sm:flex-row sm:items-baseline sm:gap-3"
+          title={p.text}
+        >
+          <div className="flex min-w-0 shrink-0 items-baseline gap-2 sm:gap-3">
+            <span className="shrink-0 tabular-nums text-muted-foreground">{p.at.slice(5, 16)}</span>
+            <span
+              className={cn(
+                "shrink-0 font-medium sm:w-12",
+                p.level === "ERROR" || p.level === "FATAL" ? "text-red-500" : "text-amber-600 dark:text-amber-400",
+              )}
+            >
+              {p.level}
+            </span>
+            <span className="min-w-0 truncate text-muted-foreground sm:w-36 sm:shrink-0">
+              {p.subject === "-" ? p.kind : p.subject}
+            </span>
+          </div>
+          <span className="line-clamp-2 min-w-0 flex-1 break-words sm:truncate">{p.text}</span>
         </li>
       ))}
     </ul>
@@ -388,7 +406,7 @@ function HouseholdPage() {
         ) : (
           <>
             <Summary overview={overview} />
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {overview.workspaces.map((workspace) => (
                 <WorkspaceCard key={workspace.name} workspace={workspace} />
               ))}
