@@ -81,6 +81,26 @@ function Dot({ health, className }: { health: "ok" | "off" | "bad"; className?: 
   );
 }
 
+const LABEL_CLASS = {
+  ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  off: "bg-muted text-muted-foreground",
+  bad: "bg-red-500/15 text-red-600 dark:text-red-400",
+} as const;
+
+/** The bot's state as a small colored pill. */
+function StateLabel({ state }: { state: string }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium leading-4",
+        LABEL_CLASS[botHealth(state)],
+      )}
+    >
+      {STATE_LABEL[state] ?? state}
+    </span>
+  );
+}
+
 function Notice({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "error" }) {
   return (
     <div
@@ -177,78 +197,72 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
   };
 
   return (
-    <li className="py-2">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Dot health={health} />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-baseline gap-2">
-              <span className="truncate text-sm font-medium">{label}</span>
-              <span className={cn("shrink-0 text-xs", health === "bad" ? "text-red-500" : "text-muted-foreground")}>
-                {STATE_LABEL[bot.state] ?? bot.state}
-              </span>
-            </div>
-            <div className="truncate text-xs text-muted-foreground" title={`${bot.harness} · ${bot.allocation}`}>
-              {bot.model}
-            </div>
-            {bot.now ? (
-              <div className="break-words text-xs tabular-nums text-muted-foreground sm:truncate">
-                {formatNow(bot.now)}
-              </div>
-            ) : null}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-0.5 pl-2 sm:shrink-0 sm:pl-0">
-          {busy ? (
-            <span className="px-2 text-xs text-muted-foreground">
-              {busy === "restart" ? "перезапуск…" : busy === "enable" ? "включаю…" : "выключаю…"}
-            </span>
-          ) : (
-            <>
-              {hasScreen ? (
-                <Button
-                  variant={view?.kind === "screen" ? "secondary" : "ghost"}
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => show("screen")}
-                  disabled={health !== "ok"}
-                >
-                  Экран
-                </Button>
-              ) : null}
+    <li
+      className={cn(
+        "rounded-md border bg-background px-3 pb-1.5 pt-2",
+        health === "bad" ? "border-red-500/50" : "border-border",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+        <StateLabel state={bot.state} />
+      </div>
+      <div className="truncate text-xs text-muted-foreground" title={`${bot.harness} · ${bot.allocation}`}>
+        {bot.model}
+      </div>
+      {bot.now ? (
+        <div className="break-words text-xs tabular-nums text-muted-foreground sm:truncate">{formatNow(bot.now)}</div>
+      ) : null}
+      <div className="-ml-2 mt-1 flex flex-wrap items-center gap-0.5">
+        {busy ? (
+          <span className="px-2 text-xs text-muted-foreground">
+            {busy === "restart" ? "перезапуск…" : busy === "enable" ? "включаю…" : "выключаю…"}
+          </span>
+        ) : (
+          <>
+            {hasScreen ? (
               <Button
-                variant={view?.kind === "logs" ? "secondary" : "ghost"}
+                variant={view?.kind === "screen" ? "secondary" : "ghost"}
                 size="sm"
                 className="h-7 px-2 text-xs"
-                onClick={() => show("logs")}
+                onClick={() => show("screen")}
+                disabled={health !== "ok"}
               >
-                Логи
+                Экран
               </Button>
-              {health === "off" ? (
-                <ConfirmButton label="Включить" confirmLabel="Включить?" busy={false} onConfirm={() => act("enable")} />
-              ) : (
-                <>
-                  <ConfirmButton
-                    label="Перезапуск"
-                    confirmLabel="Перезапустить?"
-                    busy={false}
-                    onConfirm={() => act("restart")}
-                  />
-                  <ConfirmButton
-                    label="Выкл"
-                    confirmLabel="Выключить?"
-                    busy={false}
-                    destructive
-                    onConfirm={() => act("disable")}
-                  />
-                </>
-              )}
-            </>
-          )}
-        </div>
+            ) : null}
+            <Button
+              variant={view?.kind === "logs" ? "secondary" : "ghost"}
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => show("logs")}
+            >
+              Логи
+            </Button>
+            {health === "off" ? (
+              <ConfirmButton label="Включить" confirmLabel="Включить?" busy={false} onConfirm={() => act("enable")} />
+            ) : (
+              <>
+                <ConfirmButton
+                  label="Перезапуск"
+                  confirmLabel="Перезапустить?"
+                  busy={false}
+                  onConfirm={() => act("restart")}
+                />
+                <ConfirmButton
+                  label="Выкл"
+                  confirmLabel="Выключить?"
+                  busy={false}
+                  destructive
+                  onConfirm={() => act("disable")}
+                />
+              </>
+            )}
+          </>
+        )}
       </div>
       {view ? (
-        <div className="mt-2 pl-4">
+        <div className="mb-1 mt-1">
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted px-3 py-2 font-mono text-[11px] leading-4">
             {view.text ?? "Загружаю…"}
           </pre>
@@ -290,7 +304,7 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
   ];
   return (
     <section
-      className={cn("min-w-0 rounded-lg border bg-card px-4 pb-2 pt-3", bad > 0 ? "border-red-500/50" : "border-border")}
+      className={cn("min-w-0 rounded-lg border bg-card p-3", bad > 0 ? "border-red-500/50" : "border-border")}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 className="min-w-0 truncate text-sm font-semibold">{workspace.name}</h2>
@@ -311,7 +325,7 @@ function WorkspaceCard({ workspace }: { workspace: Workspace }) {
       {workspace.bots.length === 0 ? (
         <div className="py-2 text-xs text-muted-foreground">Ботов нет</div>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="mt-2 space-y-2 pb-1">
           {workspace.bots.map((bot) => (
             <BotRow key={bot.name} workspace={workspace.name} bot={bot} />
           ))}
