@@ -188,13 +188,14 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
                 {STATE_LABEL[bot.state] ?? bot.state}
               </span>
             </div>
-            <div
-              className="break-words text-xs text-muted-foreground sm:truncate"
-              title={`${bot.harness} · ${bot.allocation}`}
-            >
+            <div className="truncate text-xs text-muted-foreground" title={`${bot.harness} · ${bot.allocation}`}>
               {bot.model}
-              {bot.now ? ` · ${formatNow(bot.now)}` : ""}
             </div>
+            {bot.now ? (
+              <div className="break-words text-xs tabular-nums text-muted-foreground sm:truncate">
+                {formatNow(bot.now)}
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-0.5 pl-2 sm:shrink-0 sm:pl-0">
