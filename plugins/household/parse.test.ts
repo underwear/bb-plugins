@@ -9,6 +9,7 @@ import {
   isName,
   parseBatchOutput,
   parseBotShow,
+  parseMetrics,
   parseProblems,
   parseStatus,
   parseWorkspaceShow,
@@ -96,6 +97,33 @@ describe("parseBotShow", () => {
     assert.equal(fields.state, "running");
     assert.equal(fields.now, "CPU 1.5%  RAM 0.8 GiB  disk 2.1 GiB of 8 GiB");
     assert.equal(fields.allocation, "2 vCPU, 3 GiB RAM (changes apply on the next restart)");
+  });
+});
+
+describe("parseMetrics", () => {
+  it("reads usage and allocation", () => {
+    assert.deepEqual(parseMetrics("CPU 1.5%  RAM 0.8 GiB  disk 2.1 GiB of 8 GiB", "2 vCPU, 3 GiB"), {
+      cpuPercent: 1.5,
+      vcpus: 2,
+      ramUsedGiB: 0.8,
+      ramAllocGiB: 3,
+      diskUsedGiB: 2.1,
+      diskTotalGiB: 8,
+    });
+  });
+
+  it("converts MiB and copes with a stopped bot", () => {
+    const m = parseMetrics("CPU 120.5%  RAM 512 MiB  disk 0.00 GiB of 3.87 GiB", "1 vCPU, 0.75 GiB");
+    assert.equal(m.cpuPercent, 120.5);
+    assert.equal(m.ramUsedGiB, 0.5);
+    assert.deepEqual(parseMetrics(null, "1 vCPU, 1 GiB"), {
+      cpuPercent: null,
+      vcpus: 1,
+      ramUsedGiB: null,
+      ramAllocGiB: 1,
+      diskUsedGiB: null,
+      diskTotalGiB: null,
+    });
   });
 });
 

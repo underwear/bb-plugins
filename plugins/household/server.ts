@@ -12,6 +12,7 @@ import {
   isName,
   NAME_PATTERN,
   parseBotShow,
+  parseMetrics,
   parseProblems,
   parseStatus,
   parseWorkspaceShow,
@@ -29,6 +30,14 @@ const botSchema = z.object({
   allocation: z.string(),
   /** "CPU 0.2%  RAM 0.12 GiB  disk …" from `bot show`, while it runs. */
   now: z.string().nullable(),
+  metrics: z.object({
+    cpuPercent: z.number().nullable(),
+    vcpus: z.number().nullable(),
+    ramUsedGiB: z.number().nullable(),
+    ramAllocGiB: z.number().nullable(),
+    diskUsedGiB: z.number().nullable(),
+    diskTotalGiB: z.number().nullable(),
+  }),
 });
 
 const workspaceSchema = z.object({
@@ -167,7 +176,8 @@ export default async function plugin(bb: BbPluginApi) {
           drafts,
           bots: info.bots.map((bot) => {
             const key = `${ws}/${bot.name}`;
-            return { ...bot, state: liveState.get(key) ?? bot.state, now: nowByBot.get(key) ?? null };
+            const now = nowByBot.get(key) ?? null;
+            return { ...bot, state: liveState.get(key) ?? bot.state, now, metrics: parseMetrics(now, bot.allocation) };
           }),
         };
       });

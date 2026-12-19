@@ -210,9 +210,7 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
       <div className="truncate text-xs text-muted-foreground" title={`${bot.harness} · ${bot.allocation}`}>
         {bot.model}
       </div>
-      {bot.now ? (
-        <div className="break-words text-xs tabular-nums text-muted-foreground sm:truncate">{formatNow(bot.now)}</div>
-      ) : null}
+      {bot.now ? <BotMeters metrics={bot.metrics} /> : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {busy ? (
           <span className="py-1 text-xs text-muted-foreground">
@@ -283,9 +281,86 @@ function BotRow({ workspace, bot }: { workspace: string; bot: Bot }) {
   );
 }
 
-/** "CPU 0.1%  RAM 0.19 GiB  disk 1.35 GiB of 3.87 GiB" → "CPU 0.1% · RAM 0.19 GiB · disk 1.35/3.87 GiB". */
-function formatNow(now: string): string {
-  return now.replace(/disk (\S+) GiB of (\S+) GiB/, "disk $1/$2 GiB").replace(/\s{2,}/g, " · ");
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+function formatGiB(value: number): string {
+  return value < 1 ? value.toFixed(2) : String(+value.toFixed(1));
+}
+
+/** A thin bar split into `segments` equal parts that fill one after another. */
+function Meter({
+  label,
+  value,
+  fraction,
+  segments = 1,
+  title,
+}: {
+  label: string;
+  value: string;
+  fraction: number;
+  segments?: number;
+  title: string;
+}) {
+  const filled = clamp01(fraction);
+  const tone = filled > 0.95 ? "bg-red-500" : filled > 0.8 ? "bg-amber-500" : "bg-foreground/60";
+  return (
+    <div className="min-w-0" title={title}>
+      <div className="flex items-baseline justify-between gap-1 text-[11px] leading-4">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="truncate tabular-nums">{value}</span>
+      </div>
+      <div className="mt-0.5 flex h-1.5 gap-0.5" role="meter" aria-label={title} aria-valuenow={Math.round(filled * 100)}>
+        {Array.from({ length: segments }, (_, i) => (
+          <div key={i} className="flex-1 overflow-hidden rounded-full bg-muted">
+            <div className={cn("h-full rounded-full", tone)} style={{ width: `${clamp01(filled * segments - i) * 100}%` }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** CPU (one segment per vCPU), RAM of its allocation, disk of its size. */
+function BotMeters({ metrics }: { metrics: Bot["metrics"] }) {
+  const { cpuPercent, vcpus, ramUsedGiB, ramAllocGiB, diskUsedGiB, diskTotalGiB } = metrics;
+  const cores = Math.min(Math.max(Math.round(vcpus ?? 1), 1), 16);
+  return (
+    <div className="mt-1.5 grid grid-cols-3 gap-3">
+      {cpuPercent !== null ? (
+        <Meter
+          label="CPU"
+          value={`${cpuPercent.toFixed(1)}%`}
+          fraction={cpuPercent / (cores * 100)}
+          segments={cores}
+          title={`CPU ${cpuPercent.toFixed(1)}% · ${cores} vCPU (100% = одно ядро)`}
+        />
+      ) : (
+        <div />
+      )}
+      {ramUsedGiB !== null && ramAllocGiB !== null && ramAllocGiB > 0 ? (
+        <Meter
+          label="RAM"
+          value={`${formatGiB(ramUsedGiB)}/${formatGiB(ramAllocGiB)} G`}
+          fraction={ramUsedGiB / ramAllocGiB}
+          title={`RAM ${formatGiB(ramUsedGiB)} из ${formatGiB(ramAllocGiB)} GiB выделенных`}
+        />
+      ) : (
+        <div />
+      )}
+      {diskUsedGiB !== null && diskTotalGiB !== null && diskTotalGiB > 0 ? (
+        <Meter
+          label="Диск"
+          value={`${Math.round((diskUsedGiB / diskTotalGiB) * 100)}%`}
+          fraction={diskUsedGiB / diskTotalGiB}
+          title={`Диск ${formatGiB(diskUsedGiB)} из ${formatGiB(diskTotalGiB)} GiB`}
+        />
+      ) : (
+        <div />
+      )}
+    </div>
+  );
 }
 
 function plural(n: number, one: string, few: string, many: string): string {

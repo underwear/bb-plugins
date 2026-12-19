@@ -198,3 +198,43 @@ export function parseBatchOutput(text: string): Map<string, BatchOutput> {
   if (current !== null) result.set(current, { output: lines.join("\n"), exitCode: null });
   return result;
 }
+
+// ---------------------------------------------------------------------------
+// Resource numbers for the bars.
+
+export interface BotMetrics {
+  /** As `house` prints it; 100 = one core (assumed, like `docker stats`). */
+  cpuPercent: number | null;
+  vcpus: number | null;
+  ramUsedGiB: number | null;
+  ramAllocGiB: number | null;
+  diskUsedGiB: number | null;
+  diskTotalGiB: number | null;
+}
+
+function toGiB(value: string, unit: string): number {
+  const n = Number(value);
+  return unit === "MiB" ? n / 1024 : unit === "TiB" ? n * 1024 : n;
+}
+
+/**
+ * `now` from `house bot show` ("CPU 0.2%  RAM 0.12 GiB  disk 0.65 GiB of 3.87 GiB") and the
+ * bot's allocation ("2 vCPU, 3 GiB" or "2 vCPU, 3 GiB RAM (…)").
+ */
+export function parseMetrics(now: string | null, allocation: string): BotMetrics {
+  const num = (re: RegExp, text: string | null) => {
+    const m = text === null ? null : re.exec(text);
+    return m ? Number(m[1]) : null;
+  };
+  const ram = now === null ? null : /RAM ([\d.]+) ([MGT]iB)/.exec(now);
+  const disk = now === null ? null : /disk ([\d.]+) ([MGT]iB) of ([\d.]+) ([MGT]iB)/.exec(now);
+  const alloc = /([\d.]+) ([MGT]iB)/.exec(allocation);
+  return {
+    cpuPercent: num(/CPU ([\d.]+)%/, now),
+    vcpus: num(/([\d.]+) vCPU/, allocation),
+    ramUsedGiB: ram ? toGiB(ram[1]!, ram[2]!) : null,
+    ramAllocGiB: alloc ? toGiB(alloc[1]!, alloc[2]!) : null,
+    diskUsedGiB: disk ? toGiB(disk[1]!, disk[2]!) : null,
+    diskTotalGiB: disk ? toGiB(disk[3]!, disk[4]!) : null,
+  };
+}
