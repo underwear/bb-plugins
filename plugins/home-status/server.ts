@@ -168,7 +168,7 @@ export default async function plugin(bb: BbPluginApi) {
       if (current.results.length === 0) {
         return { exitCode: 0, stdout: "No checks configured (bb plugin config home-status set checks '<json>')." };
       }
-      const lines = current.results.map((r) => `${DOT[r.status]} ${r.name} [${r.type}] — ${r.detail}`);
+      const lines = current.results.map((r) => `${DOT[r.status]} ${r.name} [${r.type}] — ${r.detail.replace(/\n/g, "; ")}`);
       lines.push(`overall: ${worst(current.results.map((r) => r.status))}`);
       return { exitCode: 0, stdout: lines.join("\n") };
     },

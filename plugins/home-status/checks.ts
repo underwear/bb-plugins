@@ -475,8 +475,9 @@ export function checkKey(check: Check): string {
   return JSON.stringify(check);
 }
 
-/** A previous result that is still fresh enough for a check with `everySeconds`. */
+/** A previous non-failed result that is still fresh enough for a check with `everySeconds`. */
 export function reusable(check: Check, previous: CheckResult | undefined, now: number): CheckResult | undefined {
-  if (check.everySeconds === undefined || previous === undefined) return undefined;
+  // A failure is re-checked on the next run: a one-off glitch must not stay red for `everySeconds`.
+  if (check.everySeconds === undefined || previous === undefined || previous.status === "fail") return undefined;
   return now - previous.checkedAt < check.everySeconds * 1000 ? previous : undefined;
 }

@@ -26,7 +26,7 @@ array (or `bb plugin config home-status set checks "$(cat checks.json)"`).
 See [example-checks.json](example-checks.json). Every check has `type`,
 `name`, an optional `timeoutMs` (default 10000) and an optional `everySeconds`:
 run this check at most that often and reuse the last result in between (useful
-for endpoints with rate limits).
+for endpoints with rate limits or slow commands; a failed result is always re-checked).
 
 | Type | Fields | Green when |
 | --- | --- | --- |

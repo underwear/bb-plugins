@@ -355,6 +355,7 @@ describe("everySeconds", () => {
     const [changed] = await runChecks([{ ...check, argv: ["/bin/echo", "other"] }], new Map(), () => 2_000, previous);
     assert.equal(changed!.detail, "other");
     assert.equal(reusable({ ...check, everySeconds: undefined }, old, 2_000), undefined);
+    assert.equal(reusable(check, { ...old, status: "fail" }, 2_000), undefined);
   });
 });
 
