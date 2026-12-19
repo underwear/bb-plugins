@@ -406,7 +406,11 @@ export function evaluateCommand(check: CommandCheck, outcome: CommandOutcome, ti
         detail: truncate(bad.map(readableLine).join("; "), 500),
       };
     }
-    return { status: "ok", short: `${selected.length} из ${selected.length} в порядке`, detail: tail || "exit 0" };
+    return {
+      status: "ok",
+      short: `${selected.length} из ${selected.length} в порядке`,
+      detail: truncate(selected.map(readableLine).join("\n"), 1000),
+    };
   }
   if (check.expectJson) {
     let parsed: unknown;
