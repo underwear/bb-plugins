@@ -26,7 +26,7 @@ See [example-checks.json](example-checks.json). Every check has `type`,
 | --- | --- | --- |
 | `launchd` | `label`, `domain` (default `system`) | `launchctl print <domain>/<label>` says `state = running`; for a job without KeepAlive (a `StartInterval` timer, an on-demand job), the last exit code is 0. A KeepAlive job that is not running is red. A timer that has not started for 3 intervals turns yellow. |
 | `http` | `url`, `method` (GET), `expectStatus` (200, or a list), `headers`, `body`, `insecure` (accept untrusted TLS), `slowMs` | The response code is one of `expectStatus`. Redirects are not followed. Slower than `slowMs` is yellow. |
-| `command` | `argv` (program + arguments, no shell), `expectJson: { path, equals }` | Exit code 0, and with `expectJson` the value at the dotted `path` of the JSON on stdout equals `equals`. The last output line is shown. |
+| `command` | `argv` (program + arguments, no shell), `expectJson: { path, equals }`, `detailMatch` (regex) | Exit code 0, and with `expectJson` the value at the dotted `path` of the JSON on stdout equals `equals`. Shows the first output line matching `detailMatch`, else the last line; logfmt `msg="…"` is unwrapped. |
 | `disk` | `path`, `warnBelowGB`, `critBelowGB` | Free space (GB = 10^9 bytes) is at least `warnBelowGB`; below it is yellow, below `critBelowGB` red. |
 
 Last-run times for launchd timers come from watching the job's `runs` counter
