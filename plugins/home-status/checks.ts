@@ -8,12 +8,15 @@ import { z } from "zod";
 
 const name = z.string().trim().min(1).max(80);
 const timeoutMs = z.number().int().min(100).max(120_000).optional();
+/** Run this check at most once per this many seconds; in between the last result is reused. */
+const everySeconds = z.number().int().min(10).max(86_400).optional();
 
 const launchdCheck = z
   .object({
     type: z.literal("launchd"),
     name,
     timeoutMs,
+    everySeconds,
     /** Service label, e.g. "com.example.backup". */
     label: z.string().regex(/^[A-Za-z0-9._-]+$/, "label: letters, digits, '.', '_' and '-' only"),
     /** launchd domain; "system" for LaunchDaemons. */
@@ -29,6 +32,7 @@ const httpCheck = z
     type: z.literal("http"),
     name,
     timeoutMs,
+    everySeconds,
     url: z
       .string()
       .url()
@@ -52,6 +56,7 @@ const commandCheck = z
     type: z.literal("command"),
     name,
     timeoutMs,
+    everySeconds,
     /** Program and arguments; run without a shell. */
     argv: z.array(z.string()).min(1),
     /** Show the first output line matching this regex instead of the last line. */
@@ -83,6 +88,7 @@ const diskCheck = z
     type: z.literal("disk"),
     name,
     timeoutMs,
+    everySeconds,
     path: z.string().startsWith("/"),
     /** Free space below this (GB, 10^9 bytes) is 🟡. */
     warnBelowGB: z.number().min(0),
@@ -423,4 +429,15 @@ export function formatAgo(ms: number): string {
 
 export function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Identity of a check's config, so a cached result is reused only for the same check. */
+export function checkKey(check: Check): string {
+  return JSON.stringify(check);
+}
+
+/** A previous result that is still fresh enough for a check with `everySeconds`. */
+export function reusable(check: Check, previous: CheckResult | undefined, now: number): CheckResult | undefined {
+  if (check.everySeconds === undefined || previous === undefined) return undefined;
+  return now - previous.checkedAt < check.everySeconds * 1000 ? previous : undefined;
 }

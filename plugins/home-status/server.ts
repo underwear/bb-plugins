@@ -7,7 +7,7 @@
 // over realtime. Nothing here restarts or repairs anything.
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { parseChecksConfig, worst, type CheckResult, type RunsHistory } from "./checks.ts";
+import { checkKey, parseChecksConfig, worst, type CheckResult, type RunsHistory } from "./checks.ts";
 import { deviceInfo, runChecks } from "./probes.ts";
 
 const resultSchema = z.object({
@@ -78,6 +78,8 @@ export default async function plugin(bb: BbPluginApi) {
   );
 
   let results: CheckResult[] = [];
+  /** checkKey() of the check behind each current result. */
+  let resultKeys = new Map<CheckResult, string>();
   let checkedAt: number | null = null;
   let configError: string | null = null;
   let inflight: Promise<void> | null = null;
@@ -94,7 +96,9 @@ export default async function plugin(bb: BbPluginApi) {
           results = [];
         } else {
           configError = null;
-          results = await runChecks(parsed.checks, history);
+          const previous = new Map(results.map((r) => [resultKeys.get(r) ?? "", r]));
+          results = await runChecks(parsed.checks, history, Date.now, previous);
+          resultKeys = new Map(results.map((r, i) => [r, checkKey(parsed.checks[i]!)]));
         }
         checkedAt = Date.now();
         await bb.storage.kv.set(HISTORY_KEY, Object.fromEntries(history));

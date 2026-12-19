@@ -24,7 +24,9 @@ root; checks run as the user that runs the bb server.
 Configure checks in **Settings → Plugins → Home Status → Checks** as a JSON
 array (or `bb plugin config home-status set checks "$(cat checks.json)"`).
 See [example-checks.json](example-checks.json). Every check has `type`,
-`name` and an optional `timeoutMs` (default 10000).
+`name`, an optional `timeoutMs` (default 10000) and an optional `everySeconds`:
+run this check at most that often and reuse the last result in between (useful
+for endpoints with rate limits).
 
 | Type | Fields | Green when |
 | --- | --- | --- |

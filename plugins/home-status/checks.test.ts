@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  checkKey,
   evaluateCommand,
   evaluateDisk,
   evaluateHttp,
@@ -11,6 +12,7 @@ import {
   nextRunsHistory,
   parseChecksConfig,
   parseLaunchctlPrint,
+  reusable,
   worst,
   type CommandCheck,
   type DiskCheck,
@@ -325,6 +327,22 @@ describe("parseChecksConfig", () => {
     assert.ok("error" in label && label.error.startsWith("[0.label]"));
     assert.ok("error" in parseChecksConfig('[{"type":"http","name":"x","url":"file:///etc/passwd"}]'));
     assert.ok("error" in parseChecksConfig('[{"type":"command","name":"x","argv":[]}]'));
+  });
+});
+
+describe("everySeconds", () => {
+  it("reuses a fresh result and re-runs a stale one", async () => {
+    const check = { type: "command" as const, name: "c", argv: ["/bin/echo", "fresh"], everySeconds: 600 };
+    const old = { index: 0, name: "c", type: "command" as const, status: "ok" as const, short: "ок", detail: "cached", checkedAt: 1_000, durationMs: 1 };
+    const previous = new Map([[checkKey(check), old]]);
+    const [hit] = await runChecks([check], new Map(), () => 1_000 + 599_000, previous);
+    assert.equal(hit!.detail, "cached");
+    const [miss] = await runChecks([check], new Map(), () => 1_000 + 601_000, previous);
+    assert.equal(miss!.detail, "fresh");
+    // A changed config is not served from the cache.
+    const [changed] = await runChecks([{ ...check, argv: ["/bin/echo", "other"] }], new Map(), () => 2_000, previous);
+    assert.equal(changed!.detail, "other");
+    assert.equal(reusable({ ...check, everySeconds: undefined }, old, 2_000), undefined);
   });
 });
 

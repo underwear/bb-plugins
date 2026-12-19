@@ -10,7 +10,9 @@ import {
   evaluateCommand,
   evaluateDisk,
   evaluateHttp,
+  checkKey,
   evaluateLaunchd,
+  reusable,
   nextRunsHistory,
   parseLaunchctlPrint,
   truncate,
@@ -191,9 +193,13 @@ export async function runChecks(
   checks: Check[],
   history: Map<string, RunsHistory>,
   now: () => number = Date.now,
+  /** Last results by checkKey(), for checks with `everySeconds`. */
+  previous: Map<string, CheckResult> = new Map(),
 ): Promise<CheckResult[]> {
   return Promise.all(
     checks.map(async (check, index) => {
+      const cached = reusable(check, previous.get(checkKey(check)), now());
+      if (cached) return { ...cached, index, name: check.name };
       const started = performance.now();
       let verdict: Verdict;
       try {
