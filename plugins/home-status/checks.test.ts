@@ -278,6 +278,18 @@ describe("evaluateCommand", () => {
     assert.ok("error" in parseChecksConfig('[{"type":"command","name":"x","argv":["a"],"detailMatch":"("}]'));
   });
 
+  it("expectLines checks every selected line", () => {
+    const lines: CommandCheck = { ...check, expectLines: { select: "^bot ", ok: " (running|disabled)$" } };
+    const stdout = "daemon: running\nbot a/one  vm  running\nbot a/two  vm  disabled\n";
+    assert.deepEqual(evaluateCommand(lines, out({ stdout }), 1000).short, "2 из 2 в порядке");
+    const broken = evaluateCommand(lines, out({ stdout: stdout + "bot b/three  vm  stopped\n" }), 1000);
+    assert.equal(broken.status, "fail");
+    assert.equal(broken.short, "1 из 3 не в порядке");
+    assert.equal(broken.detail, "bot b/three  vm  stopped");
+    assert.equal(evaluateCommand(lines, out({ stdout: "daemon: stopped" }), 1000).status, "fail");
+    assert.ok("error" in parseChecksConfig('[{"type":"command","name":"x","argv":["a"],"expectLines":{"select":"(","ok":"x"}}]'));
+  });
+
   it("getPath and lastLine helpers", () => {
     assert.equal(getPath({ a: [{ b: 1 }] }, "a.0.b"), 1);
     assert.equal(getPath({ a: null }, "a.b"), undefined);

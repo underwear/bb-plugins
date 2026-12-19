@@ -11,6 +11,19 @@ const timeoutMs = z.number().int().min(100).max(120_000).optional();
 /** Run this check at most once per this many seconds; in between the last result is reused. */
 const everySeconds = z.number().int().min(10).max(86_400).optional();
 
+const regexString = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine((value) => {
+    try {
+      new RegExp(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "must be a valid regular expression");
+
 const launchdCheck = z
   .object({
     type: z.literal("launchd"),
@@ -72,6 +85,11 @@ const commandCheck = z
         }
       }, "detailMatch must be a valid regular expression")
       .optional(),
+    /**
+     * Line rules: every stdout line matching `select` must also match `ok`
+     * (e.g. select "^bot ", ok " (running|disabled)$"). No selected line is a failure.
+     */
+    expectLines: z.object({ select: regexString, ok: regexString }).strict().optional(),
     /** Parse stdout as JSON and require the value at a dotted path to equal `equals`. */
     expectJson: z
       .object({
@@ -372,6 +390,23 @@ export function evaluateCommand(check: CommandCheck, outcome: CommandOutcome, ti
   if (outcome.exitCode !== 0) {
     const code = outcome.exitCode === null ? `signal ${outcome.signal ?? "?"}` : `exit ${outcome.exitCode}`;
     return { status: "fail", short: `ошибка · ${code}`, detail: tail ? `${code}: ${tail}` : code };
+  }
+  if (check.expectLines) {
+    const select = new RegExp(check.expectLines.select);
+    const ok = new RegExp(check.expectLines.ok);
+    const selected = outputLines(outcome.stdout).filter((line) => select.test(line));
+    const bad = selected.filter((line) => !ok.test(line));
+    if (selected.length === 0) {
+      return { status: "fail", short: "нет строк для проверки", detail: `в выводе нет строк по /${check.expectLines.select}/` };
+    }
+    if (bad.length > 0) {
+      return {
+        status: "fail",
+        short: `${bad.length} из ${selected.length} не в порядке`,
+        detail: truncate(bad.map(readableLine).join("; "), 500),
+      };
+    }
+    return { status: "ok", short: `${selected.length} из ${selected.length} в порядке`, detail: tail || "exit 0" };
   }
   if (check.expectJson) {
     let parsed: unknown;
